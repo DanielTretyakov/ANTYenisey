@@ -7,6 +7,7 @@
 
 FROM node:24-slim AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
+ENV COREPACK_HOME=/opt/corepack
 # Prisma и argon2 тянут за собой нативные сборки, а OpenSSL нужен клиенту
 # Prisma в рантайме — в slim-образе его нет.
 RUN apt-get update \
@@ -38,12 +39,26 @@ RUN pnpm db:generate \
   && pnpm exec turbo run build --filter=@yenisey/api...
 
 # --- Рантайм ----------------------------------------------------------------
-# Репозиторий переносится целиком: NestJS не бандлится, ему нужны настоящие
-# node_modules, а pnpm раскладывает их симлинками внутрь репозитория — вырезать
-# из этого «только нужное» значит ломать ссылки.
+# Сохраняем расположение pnpm node_modules и workspace-пакетов: ссылки
+# между ними нужны API и командам Prisma. Исходники веба, документация и
+# локальная конфигурация в финальный образ не попадают.
 FROM base AS runtime
 ENV NODE_ENV=production
-COPY --from=build /repo /repo
+COPY --from=deps /opt/corepack /opt/corepack
+COPY --from=build /repo/package.json /repo/pnpm-lock.yaml /repo/pnpm-workspace.yaml ./
+COPY --from=build /repo/node_modules ./node_modules
+COPY --from=build /repo/apps/api/package.json ./apps/api/
+COPY --from=build /repo/apps/api/node_modules ./apps/api/node_modules
+COPY --from=build /repo/apps/api/dist ./apps/api/dist
+COPY --from=build /repo/apps/api/scripts/create-admin.ts /repo/apps/api/scripts/grant-platform.ts /repo/apps/api/scripts/demo-world.ts ./apps/api/scripts/
+COPY --from=build /repo/apps/api/src/auth/birth-date.ts /repo/apps/api/src/auth/password.ts ./apps/api/src/auth/
+COPY --from=build /repo/apps/api/src/booking/pricing.ts ./apps/api/src/booking/
+COPY --from=build /repo/packages/database/package.json ./packages/database/
+COPY --from=build /repo/packages/database/node_modules ./packages/database/node_modules
+COPY --from=build /repo/packages/database/generated ./packages/database/generated
+COPY --from=build /repo/packages/database/prisma ./packages/database/prisma
+COPY --from=build /repo/packages/types/package.json ./packages/types/
+COPY --from=build /repo/packages/types/dist ./packages/types/dist
 
 # Не root: процесс, пробитый через уязвимость в зависимости, не должен получать
 # машину целиком. Пользователь node есть в образе изначально.
