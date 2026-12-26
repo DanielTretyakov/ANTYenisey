@@ -1,4 +1,4 @@
-import { Onest, Unbounded } from 'next/font/google';
+import localFont from 'next/font/local';
 
 /**
  * Шрифтовая пара.
@@ -13,24 +13,24 @@ import { Onest, Unbounded } from 'next/font/google';
  * семейство. Мелким кеглем не набирается — на нём широкие пропорции только
  * мешают.
  *
- * Оба берутся с кириллицей явно: без `subsets` Next подгрузит одну латиницу,
- * и русский текст молча уедет на запасное семейство.
+ * Локальные файлы из Google Fonts содержат латиницу и кириллицу.
+ * Лицензии SIL OFL лежат рядом; сборка не зависит от доступа к Google Fonts.
  *
  * Отказ от Playfair Display: антиква из презентации бренда рассчитана на
  * проектор, а расписание и формы читают с телефона.
  */
-export const onest = Onest({
-  subsets: ['cyrillic', 'latin'],
+export const onest = localFont({
+  src: './fonts/Onest.woff2',
   variable: '--font-onest',
   display: 'swap',
-  weight: ['400', '500', '600', '700'],
+  weight: '400 700',
   fallback: ['system-ui', 'Segoe UI', 'Roboto', 'sans-serif'],
 });
 
-export const unbounded = Unbounded({
-  subsets: ['cyrillic', 'latin'],
+export const unbounded = localFont({
+  src: './fonts/Unbounded.woff2',
   variable: '--font-unbounded',
   display: 'swap',
-  weight: ['300', '400', '500'],
+  weight: '300 500',
   fallback: ['system-ui', 'Segoe UI', 'sans-serif'],
 });

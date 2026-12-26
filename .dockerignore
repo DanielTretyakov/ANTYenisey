@@ -1,0 +1,14 @@
+.git
+.claude
+.codex
+.mcp.json
+graphify-out
+**/.env
+**/.env.*
+**/node_modules
+**/.next
+**/.next-*
+**/.turbo
+**/dist
+packages/database/generated
+**/*.log

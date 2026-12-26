@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NEWS_SECTION_LABELS, type NewsFeed, type NewsItem, type NewsSection } from '@yenisey/types';
 import { AppShell } from '@/components/layout/AppShell';
 import { NewsRow } from '@/components/news/NewsParts';
@@ -31,6 +31,7 @@ export default function NewsPage() {
   const [more, setMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const feedRequest = useRef<object | null>(null);
 
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get('section');
@@ -40,25 +41,31 @@ export default function NewsPage() {
   // Сессия меняет видимые разделы: вошедший сотрудник видит «Для клубов».
   const viewer = session.status === 'ready' ? session.user.id : session.status;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (section === undefined || viewer === 'loading') return;
 
-    let cancelled = false;
+    const request = {};
+    feedRequest.current = request;
     setFeed(null);
+    setMore(false);
+    setLoadingMore(false);
+    setError(null);
 
     api
       .news({ section: section ?? undefined, limit: PAGE })
       .then((loaded) => {
-        if (cancelled) return;
+        if (feedRequest.current !== request) return;
         setFeed(loaded);
         setMore(loaded.items.length === PAGE);
       })
       .catch((cause: unknown) => {
-        if (!cancelled) setError(cause instanceof ApiError ? cause.message : 'Сервис недоступен');
+        if (feedRequest.current === request) {
+          setError(cause instanceof ApiError ? cause.message : 'Сервис недоступен');
+        }
       });
 
     return () => {
-      cancelled = true;
+      feedRequest.current = null;
     };
   }, [section, viewer]);
 
@@ -71,19 +78,27 @@ export default function NewsPage() {
   }
 
   async function loadMore(): Promise<void> {
+    const request = feedRequest.current;
     const last = feed?.items.at(-1);
-    if (!feed || !last?.publishedAt) return;
+    if (!request || !feed || !last?.publishedAt || loadingMore) return;
 
     setLoadingMore(true);
 
     try {
-      const next = await api.news({ section: section ?? undefined, limit: PAGE, before: last.publishedAt });
+      const next = await api.news({
+        section: section ?? undefined,
+        limit: PAGE,
+        before: last.publishedAt,
+      });
+      if (feedRequest.current !== request) return;
       setFeed({ ...feed, items: [...feed.items, ...next.items] });
       setMore(next.items.length === PAGE);
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : 'Сервис недоступен');
+      if (feedRequest.current === request) {
+        setError(cause instanceof ApiError ? cause.message : 'Сервис недоступен');
+      }
     } finally {
-      setLoadingMore(false);
+      if (feedRequest.current === request) setLoadingMore(false);
     }
   }
 

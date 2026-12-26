@@ -189,13 +189,13 @@ function instantAt(date, minute, timezone) {
 }
 
 /** Дата через `offset` суток от сегодняшней по времени клуба. */
-function dateIn(timezone, offset) {
+function dateIn(timezone, offset, now = new Date()) {
   const today = new Intl.DateTimeFormat('en-CA', {
     timeZone: timezone,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-  }).format(new Date());
+  }).format(now);
 
   return new Date(Date.parse(`${today}T00:00:00Z`) + offset * 86_400_000)
     .toISOString()
@@ -4895,12 +4895,24 @@ async function staffNotifications() {
 
   console.log('\n=== 37. Сообщения персоналу в MAX');
 
+  const timezone = 'Asia/Krasnoyarsk';
   const as = (token) => (path, options = {}) =>
     call(path, { ...options, headers: { Authorization: `Bearer ${token}`, ...(options.headers ?? {}) } });
   const user = (id) => ({ user_id: id, first_name: 'Проба', name: 'Проба', username: null, is_bot: false, last_activity_time: 0 });
   const sentTo = async (id) => (await call(`/dev/max/sent?maxUserId=${id}`)).body ?? [];
   const lastTo = async (id) => (await sentTo(id)).at(-1)?.text ?? '';
-  const dispatch = () => call('/dev/max/dispatch', { method: 'POST' });
+  const dispatch = async () => {
+    const now = new Date();
+    const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: '2-digit', hourCycle: 'h23' }).format(now));
+    // Ночью эти уведомления назначены на 08:00. Меняем время только
+    // у прохода поддельного отправщика, не у API или планировщика.
+    const quiet = hour >= 22 || hour < 8;
+    const json = quiet ? { now: instantAt(dateIn(timezone, hour >= 22 ? 1 : 0, now), 8 * 60, timezone) } : undefined;
+    const response = await call('/dev/max/dispatch', { method: 'POST', json });
+    if (response.status < 200 || response.status >= 300) {
+      throw new Error(`Отправщик персоналу в MAX: HTTP ${response.status}`);
+    }
+  };
   const schedule = (now, parts) => call('/dev/max/schedule', { method: 'POST', json: { now: now.toISOString(), parts } });
   const linkMax = async (asUser, maxId) => {
     const reply = await asUser('/me/notifications/max', { method: 'POST' });
@@ -4970,6 +4982,7 @@ async function staffNotifications() {
 
   // --- Тренеру утром: план на день.
   await asPupil(booking, { method: 'POST' });
+  await dispatch();
   const morning = new Date(instantAt(dateIn('Asia/Krasnoyarsk', 3), 8 * 60 + 5, 'Asia/Krasnoyarsk'));
   await schedule(morning, ['coachPlans']);
   await schedule(morning, ['coachPlans']);

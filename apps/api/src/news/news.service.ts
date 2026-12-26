@@ -178,9 +178,22 @@ export class NewsService {
     const recipients = await this.recipients(news.section);
 
     await this.prisma.$transaction(async (tx) => {
-      const marked = await tx.platformNews.updateMany({ where: { id, emailedAt: null }, data: { emailedAt: now } });
+      const marked = await tx.platformNews.updateMany({
+        where: {
+          id,
+          emailedAt: null,
+          publishedAt: news.publishedAt,
+          updatedAt: news.updatedAt,
+          title: news.title,
+          body: news.body,
+          section: news.section,
+        },
+        data: { emailedAt: now },
+      });
 
-      if (marked.count === 0) throw new ConflictException('Эта новость уже разослана');
+      if (marked.count === 0) {
+        throw new ConflictException('Новость изменилась или уже разослана. Обновите редактор.');
+      }
 
       await this.mail.enqueue(
         tx,

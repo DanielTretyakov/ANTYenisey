@@ -4,6 +4,7 @@ import { NotificationDispatcher } from './dispatcher.job';
 import { MaxBotService } from './max-bot.service';
 import { NotificationScheduler } from './scheduler.job';
 import type { SchedulePart } from './staff-schedule';
+import { FakePushTransport, PushTransport } from './push.transport';
 
 const PARTS: readonly SchedulePart[] = ['clients', 'escalations', 'coachPlans', 'digests', 'shiftGaps'];
 import { FakeMaxTransport, MaxTransport, type FakeSentMessage } from './max.transport';
@@ -26,6 +27,7 @@ export class DevMaxController {
     private readonly bot: MaxBotService,
     private readonly dispatcher: NotificationDispatcher,
     private readonly scheduler: NotificationScheduler,
+    private readonly push: PushTransport,
   ) {}
 
   /** Событие MAX как есть: bot_started, bot_stopped, message_created. */
@@ -51,12 +53,21 @@ export class DevMaxController {
     return { ok: true };
   }
 
-  /** Один проход отправщика — не дожидаясь интервала. */
+  /** Один проход отправщика. Подставные часы доступны только с двумя поддельными транспортами. */
   @Post('dispatch')
-  dispatch(): Promise<{ claimed: number; sent: number }> {
+  dispatch(@Body() body?: { now?: string }): Promise<{ claimed: number; sent: number }> {
     this.fake();
 
-    return this.dispatcher.runOnce();
+    if (body?.now === undefined) return this.dispatcher.runOnce();
+    if (!(this.push instanceof FakePushTransport)) throw new NotFoundException();
+
+    const now = typeof body.now === 'string' ? new Date(body.now) : new Date(NaN);
+    const realNow = Date.now();
+    if (!Number.isFinite(now.getTime()) || Math.abs(now.getTime() - realNow) > 11 * 60 * 60_000) {
+      throw new BadRequestException('now — момент ISO-8601 не дальше 11 часов от текущего времени');
+    }
+
+    return this.dispatcher.runOnce(now);
   }
 
   /**
